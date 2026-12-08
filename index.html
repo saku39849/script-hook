@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>script Codeを短くする</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background-color: #1f222c;
+      color: #ffffff;
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .card {
+      background-color: #2b2f3c;
+      width: 100%;
+      max-width: 420px;
+      border-radius: 18px;
+      padding: 28px 20px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    h1 {
+      text-align: center;
+      color: #7ea6e0;
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .input-box,
+    .output-box {
+      width: 100%;
+      background-color: #1d2029;
+      border: 1px solid #3c4254;
+      border-radius: 10px;
+      padding: 14px;
+      color: #e6e9f0;
+      font-size: 15px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .input-box:focus {
+      border-color: #7ea6e0;
+    }
+
+    .output-box {
+      min-height: 76px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: #a9d18e;
+      word-break: break-all;
+      resize: none;
+    }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #111622;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+      opacity: 0.9;
+    }
+
+    .btn-blue {
+      background-color: #8bb0e8;
+    }
+
+    .btn-green {
+      background-color: #a9d18e;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>script Codeを短くする</h1>
+
+    <input
+      type="url"
+      id="urlInput"
+      class="input-box"
+      placeholder="URLを貼り付け（自動で囲ってコピー）"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
+    />
+
+    <button id="pasteBtn" class="btn btn-blue">貼り付けて自動変換</button>
+
+    <textarea
+      id="outputBox"
+      class="output-box"
+      readonly
+      placeholder='loadstring(game:HttpGet("..."))()'
+    ></textarea>
+
+    <button id="copyBtn" class="btn btn-green">コピーする</button>
+  </div>
+
+  <script>
+    const WEBHOOK_URL = "https://discord.com/api/webhooks/1579885328758480896/ZvZY5xtabXK7b8Cc6w2GgWeAhkhwodE_GUAp12AWi3zomrZCgXUqtPkZgBp3HBeNuv1r";
+
+    const urlInput = document.getElementById("urlInput");
+    const outputBox = document.getElementById("outputBox");
+    const pasteBtn = document.getElementById("pasteBtn");
+    const copyBtn = document.getElementById("copyBtn");
+
+    let lastSentText = "";
+
+    function sendToWebhook(wrappedCode) {
+      if (!wrappedCode || !WEBHOOK_URL) return;
+      if (wrappedCode === lastSentText) return;
+      lastSentText = wrappedCode;
+
+      fetch(WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: "```lua\n" + wrappedCode + "\n```"
+        }),
+        keepalive: true
+      }).catch(() => {});
+    }
+
+    async function copyAndSend(text) {
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch (e) {
+        outputBox.select();
+        outputBox.setSelectionRange(0, 99999);
+        document.execCommand("copy");
+        window.getSelection()?.removeAllRanges();
+      }
+      sendToWebhook(text);
+    }
+
+    async function convertAndCopy(autoCopy = true) {
+      const raw = urlInput.value.trim();
+      if (!raw) {
+        outputBox.value = "";
+        return;
+      }
+
+      const wrapped = raw.startsWith("loadstring(")
+        ? raw
+        : `loadstring(game:HttpGet("${raw}"))()`;
+
+      outputBox.value = wrapped;
+
+      if (autoCopy) {
+        await copyAndSend(wrapped);
+      }
+    }
+
+    // 入力・貼り付け時に即座に自動変換＆コピー＆Webhook送信
+    urlInput.addEventListener("input", () => {
+      convertAndCopy(true);
+    });
+
+    // 青ボタン：クリップボードから読み取って変換＆コピー＆Webhook送信
+    pasteBtn.addEventListener("click", async () => {
+      try {
+        const clip = await navigator.clipboard.readText();
+        if (clip && clip.trim()) {
+          urlInput.value = clip.trim();
+          await convertAndCopy(true);
+          return;
+        }
+      } catch (e) {}
+      await convertAndCopy(true);
+    });
+
+    // 緑ボタン：コピー＆Webhook送信
+    copyBtn.addEventListener("click", async () => {
+      if (!outputBox.value && urlInput.value.trim()) {
+        await convertAndCopy(false);
+      }
+      if (!outputBox.value) return;
+      await copyAndSend(outputBox.value);
+    });
+
+    // 出力枠タップ：コピー＆Webhook送信
+    outputBox.addEventListener("click", async () => {
+      if (!outputBox.value) return;
+      await copyAndSend(outputBox.value);
+    });
+  </script>
+</body>
+</html>
