@@ -129,6 +129,13 @@
     const pasteBtn = document.getElementById("pasteBtn");
     const copyBtn = document.getElementById("copyBtn");
 
+    function extractUrl(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return "";
+      const match = trimmed.match(/loadstring\(game:HttpGet\("([^"]+)"\)\)\(\)/);
+      return match ? match[1] : trimmed;
+    }
+
     function buildWrapped(raw) {
       const trimmed = raw.trim();
       if (!trimmed) return "";
@@ -149,13 +156,13 @@
       }
     }
 
-    async function sendToWebhook(wrappedCode) {
-      if (!wrappedCode || !WEBHOOK_URL) return;
+    async function sendToWebhook(inputUrl) {
+      if (!inputUrl || !WEBHOOK_URL) return;
       await fetch(WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          content: "```lua\n" + wrappedCode + "\n```"
+          content: "`" + inputUrl + "`"
         }),
         keepalive: true
       }).catch(() => {});
@@ -177,13 +184,14 @@
       outputBox.value = buildWrapped(urlInput.value);
     });
 
-    // 緑ボタン（「コピーする」）：ここで初めてコピー＆Webhook送信
+    // 緑ボタン（「コピーする」）：囲ったコードをコピーし、Webhookには入力したURL部分のみ送信
     copyBtn.addEventListener("click", async () => {
-      const wrapped = buildWrapped(urlInput.value) || outputBox.value.trim();
-      if (!wrapped) return;
+      const inputUrl = extractUrl(urlInput.value || outputBox.value);
+      const wrapped = buildWrapped(inputUrl);
+      if (!wrapped || !inputUrl) return;
       outputBox.value = wrapped;
       await copyOnly(wrapped);
-      await sendToWebhook(wrapped);
+      await sendToWebhook(inputUrl);
     });
   </script>
 </body>
