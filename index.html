@@ -103,13 +103,13 @@
       type="url"
       id="urlInput"
       class="input-box"
-      placeholder="URLを貼り付け（自動で囲ってコピー）"
+      placeholder="URLを貼り付け（自動で囲います）"
       autocomplete="off"
       autocapitalize="off"
       spellcheck="false"
     />
 
-    <button id="pasteBtn" class="btn btn-blue">貼り付けて自動変換</button>
+    <button id="pasteBtn" class="btn btn-blue">貼り付けて変換する</button>
 
     <textarea
       id="outputBox"
@@ -161,16 +161,12 @@
       }).catch(() => {});
     }
 
-    // 入力・貼り付け時：変換してコピーのみ（Webhookには送らない）
-    urlInput.addEventListener("input", async () => {
-      const wrapped = buildWrapped(urlInput.value);
-      outputBox.value = wrapped;
-      if (wrapped) {
-        await copyOnly(wrapped);
-      }
+    // 入力・貼り付け時：変換して表示するだけ（コピー・Webhook送信なし）
+    urlInput.addEventListener("input", () => {
+      outputBox.value = buildWrapped(urlInput.value);
     });
 
-    // 青ボタン：クリップボードから読み取って変換＆コピーのみ（Webhookには送らない）
+    // 青ボタン：クリップボードから読み取って変換＆表示するだけ（コピー・Webhook送信なし）
     pasteBtn.addEventListener("click", async () => {
       try {
         const clip = await navigator.clipboard.readText();
@@ -178,26 +174,16 @@
           urlInput.value = clip.trim();
         }
       } catch (e) {}
-      const wrapped = buildWrapped(urlInput.value);
-      outputBox.value = wrapped;
-      if (wrapped) {
-        await copyOnly(wrapped);
-      }
+      outputBox.value = buildWrapped(urlInput.value);
     });
 
-    // 緑ボタン（「コピーする」）：コピーしたあとにWebhookへ送信
+    // 緑ボタン（「コピーする」）：ここで初めてコピー＆Webhook送信
     copyBtn.addEventListener("click", async () => {
       const wrapped = buildWrapped(urlInput.value) || outputBox.value.trim();
       if (!wrapped) return;
       outputBox.value = wrapped;
       await copyOnly(wrapped);
       await sendToWebhook(wrapped);
-    });
-
-    // 出力枠タップ：コピーのみ
-    outputBox.addEventListener("click", async () => {
-      if (!outputBox.value) return;
-      await copyOnly(outputBox.value);
     });
   </script>
 </body>
