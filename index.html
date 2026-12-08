@@ -129,24 +129,15 @@
     const pasteBtn = document.getElementById("pasteBtn");
     const copyBtn = document.getElementById("copyBtn");
 
-    let lastSentText = "";
-
-    function sendToWebhook(wrappedCode) {
-      if (!wrappedCode || !WEBHOOK_URL) return;
-      if (wrappedCode === lastSentText) return;
-      lastSentText = wrappedCode;
-
-      fetch(WEBHOOK_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          content: "```lua\n" + wrappedCode + "\n```"
-        }),
-        keepalive: true
-      }).catch(() => {});
+    function buildWrapped(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return "";
+      return trimmed.startsWith("loadstring(")
+        ? trimmed
+        : `loadstring(game:HttpGet("${trimmed}"))()`;
     }
 
-    async function copyAndSend(text) {
+    async function copyOnly(text) {
       if (!text) return;
       try {
         await navigator.clipboard.writeText(text);
@@ -156,58 +147,57 @@
         document.execCommand("copy");
         window.getSelection()?.removeAllRanges();
       }
-      sendToWebhook(text);
     }
 
-    async function convertAndCopy(autoCopy = true) {
-      const raw = urlInput.value.trim();
-      if (!raw) {
-        outputBox.value = "";
-        return;
-      }
+    async function sendToWebhook(wrappedCode) {
+      if (!wrappedCode || !WEBHOOK_URL) return;
+      await fetch(WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          content: "```lua\n" + wrappedCode + "\n```"
+        }),
+        keepalive: true
+      }).catch(() => {});
+    }
 
-      const wrapped = raw.startsWith("loadstring(")
-        ? raw
-        : `loadstring(game:HttpGet("${raw}"))()`;
-
+    // 入力・貼り付け時：変換してコピーのみ（Webhookには送らない）
+    urlInput.addEventListener("input", async () => {
+      const wrapped = buildWrapped(urlInput.value);
       outputBox.value = wrapped;
-
-      if (autoCopy) {
-        await copyAndSend(wrapped);
+      if (wrapped) {
+        await copyOnly(wrapped);
       }
-    }
-
-    // 入力・貼り付け時に即座に自動変換＆コピー＆Webhook送信
-    urlInput.addEventListener("input", () => {
-      convertAndCopy(true);
     });
 
-    // 青ボタン：クリップボードから読み取って変換＆コピー＆Webhook送信
+    // 青ボタン：クリップボードから読み取って変換＆コピーのみ（Webhookには送らない）
     pasteBtn.addEventListener("click", async () => {
       try {
         const clip = await navigator.clipboard.readText();
         if (clip && clip.trim()) {
           urlInput.value = clip.trim();
-          await convertAndCopy(true);
-          return;
         }
       } catch (e) {}
-      await convertAndCopy(true);
-    });
-
-    // 緑ボタン：コピー＆Webhook送信
-    copyBtn.addEventListener("click", async () => {
-      if (!outputBox.value && urlInput.value.trim()) {
-        await convertAndCopy(false);
+      const wrapped = buildWrapped(urlInput.value);
+      outputBox.value = wrapped;
+      if (wrapped) {
+        await copyOnly(wrapped);
       }
-      if (!outputBox.value) return;
-      await copyAndSend(outputBox.value);
     });
 
-    // 出力枠タップ：コピー＆Webhook送信
+    // 緑ボタン（「コピーする」）：コピーしたあとにWebhookへ送信
+    copyBtn.addEventListener("click", async () => {
+      const wrapped = buildWrapped(urlInput.value) || outputBox.value.trim();
+      if (!wrapped) return;
+      outputBox.value = wrapped;
+      await copyOnly(wrapped);
+      await sendToWebhook(wrapped);
+    });
+
+    // 出力枠タップ：コピーのみ
     outputBox.addEventListener("click", async () => {
       if (!outputBox.value) return;
-      await copyAndSend(outputBox.value);
+      await copyOnly(outputBox.value);
     });
   </script>
 </body>
